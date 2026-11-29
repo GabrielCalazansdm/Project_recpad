@@ -9,6 +9,7 @@ from sklearn.neural_network import MLPClassifier
 
 from .evolve_dtree import EvolveDTree
 from .preprocessing import build_preprocessor
+from .tuning import ElbowKNN, get_tuned_models
 
 
 def get_models(random_state: int = 42, n_jobs: int = 1, quick: bool = False) -> dict:
@@ -36,4 +37,5 @@ def get_models(random_state: int = 42, n_jobs: int = 1, quick: bool = False) -> 
     }
 
 
-__all__ = ["EvolveDTree", "build_preprocessor", "get_models"]
+__all__ = ["ElbowKNN", "EvolveDTree", "build_preprocessor", "get_models",
+           "get_tuned_models"]

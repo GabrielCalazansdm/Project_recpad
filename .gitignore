@@ -1,7 +1,8 @@
 # Saídas geradas (recriadas por main.py, run_experiments.py e stats_tests.py)
 datasets_evasao/
 results/
-training.log
+results_tuned/
+training*.log
 
 # Python
 __pycache__/

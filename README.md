@@ -20,11 +20,13 @@ hipótese de **Friedman–Nemenyi**.
 main.py              # baixa e padroniza as 10 bases em datasets_evasao/
 run_experiments.py   # validação cruzada de todos os modelos -> results/
 stats_tests.py       # Friedman + Nemenyi e diagramas de CD -> results/stats/
+knn_elbow.py         # curvas do método do cotovelo do KNN -> results_tuned/elbow/
 utils.py             # salvamento dos CSVs e utilitários
 bases/               # um módulo por base (NAME + load() -> DataFrame com 'target')
 models/
   __init__.py        # registro dos modelos e hiperparâmetros
   evolve_dtree.py    # modelo híbrido EvolveDTree
+  tuning.py          # ajuste de hiperparâmetros (KNN pelo cotovelo + busca aleatória)
   preprocessing.py   # pré-processamento comum (imputação, z-score, one-hot)
 ```
 
@@ -73,6 +75,10 @@ Opções:
 | `--seed 42` | semente aleatória |
 | `--n-jobs -1` | avalia a população do GA em paralelo |
 | `--quick` | GA reduzido, para testes rápidos |
+| `--tuned` | ajusta os hiperparâmetros dentro de cada partição (ver abaixo) e salva em `results_tuned/` |
+| `--n-iter 20` | combinações da busca aleatória de LogReg, MLP e DNN |
+| `--evolve-iter 6` | combinações da busca do EvolveDTree |
+| `--results-dir` | pasta de saída (padrão `results/` ou `results_tuned/`) |
 
 Teste rápido:
 
@@ -182,6 +188,47 @@ Principais parâmetros (padrão): `n_clusters=10`, `population_size=30`,
 
 Após o `fit`, o modelo expõe `support_` (atributos selecionados), `best_params_`,
 `best_fitness_`, `history_` (fitness por geração), `tree_` e `kmeans_`.
+
+## Ajuste de hiperparâmetros
+
+Por padrão os modelos usam hiperparâmetros fixos. Com `--tuned`, eles são escolhidos
+**dentro do treino de cada partição externa**, por validação cruzada interna
+(validação cruzada aninhada). Assim, os dados de teste nunca participam da escolha,
+e os folds externos são os mesmos da execução sem ajuste.
+
+```powershell
+python run_experiments.py --tuned --n-jobs -1
+python stats_tests.py --results-dir results_tuned
+```
+
+| Modelo | Como é ajustado | Espaço de busca |
+|---|---|---|
+| KNN | **método do cotovelo** na curva erro (1 − acurácia) × k, com CV interna de 5 partições | k ímpar de 1 a 51 |
+| LogReg | busca aleatória, 20 combinações, F1, CV interna de 3 partições | `C` ∈ [1e-3, 1e2] (log), L1/L2, `class_weight` None/balanced |
+| MLP | idem | camada oculta 50/100/200, ReLU/tanh, `alpha` ∈ [1e-5, 1e-1], taxa de aprendizado ∈ [1e-4, 1e-2] |
+| DNN | idem | 4 arquiteturas de 3 a 4 camadas, `alpha` ∈ [1e-5, 1e-2], taxa ∈ [1e-4, 3e-3], batch 64/128/256 |
+| EvolveDTree | busca aleatória, 6 combinações (cada uma roda um GA) | `n_clusters` 5/10/15/20, `feature_penalty` 0–0,05, `crossover_rate` 0,6/0,8/0,9 |
+
+O GA do EvolveDTree já escolhe `max_depth` e `min_samples_leaf` da árvore, então a
+busca ajusta os parâmetros do próprio híbrido. Os hiperparâmetros escolhidos em cada
+partição ficam na coluna `best_params` de `results_tuned/folds.csv`.
+
+### Método do cotovelo (KNN)
+
+Para cada k, o erro é estimado por validação cruzada. O k escolhido é o ponto da curva
+mais distante da reta que liga o primeiro ao último ponto (Kneedle): a partir dali,
+aumentar k quase não reduz o erro. Se a curva não cai, ou seja, se o erro só aumenta
+com k, não há cotovelo e o método usa o k de menor erro.
+
+Para gerar as figuras das curvas para a apresentação:
+
+```powershell
+python knn_elbow.py
+```
+
+Saídas em `results_tuned/elbow/`: `elbow_<base>.png`, `elbow_all.png` (todas as bases
+em uma grade) e `elbow_k.csv`. As figuras usam a base inteira e servem só para ilustrar
+o método. Na avaliação, o cotovelo é recalculado no treino de cada partição.
 
 ## Teste de hipótese
 
