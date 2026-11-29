@@ -21,8 +21,10 @@ main.py              # baixa e padroniza as 10 bases em datasets_evasao/
 run_experiments.py   # validação cruzada de todos os modelos -> results/
 stats_tests.py       # Friedman + Nemenyi e diagramas de CD -> results/stats/
 knn_elbow.py         # curvas do método do cotovelo do KNN -> results_tuned/elbow/
+feature_importance.py # PCA + importância supervisionada das colunas -> results/importance/
 utils.py             # salvamento dos CSVs e utilitários
-bases/               # um módulo por base (NAME + load() -> DataFrame com 'target')
+bases/               # um módulo por base: NAME, load() (baixa) e preproc() (transforma)
+  encoding.py        # auxiliares das funções *_inline (binário 0/1, ordinal, one-hot)
 models/
   __init__.py        # registro dos modelos e hiperparâmetros
   evolve_dtree.py    # modelo híbrido EvolveDTree
@@ -78,7 +80,10 @@ Opções:
 | `--tuned` | ajusta os hiperparâmetros dentro de cada partição (ver abaixo) e salva em `results_tuned/` |
 | `--n-iter 20` | combinações da busca aleatória de LogReg, MLP e DNN |
 | `--evolve-iter 6` | combinações da busca do EvolveDTree |
-| `--results-dir` | pasta de saída (padrão `results/` ou `results_tuned/`) |
+| `--feature-selection` | redução de dimensionalidade: `none` (padrão), `pca`, `mi` ou `mi+pca` (ver abaixo) |
+| `--pca-variance 0.95` | fração da variância mantida pelo PCA |
+| `--mi-percentile 50` | % das colunas mantidas pela seleção por informação mútua |
+| `--results-dir` | pasta de saída (padrão `results[_tuned][_<seleção>]/`) |
 
 Teste rápido:
 
@@ -126,11 +131,34 @@ evitar a calibração interna (cara em bases grandes), usam a pontuação de
 | 06 | xAPI-Edu-Data | Kaggle | `Class == "L"` (baixo desempenho) |
 | 07 | Students' Adaptability Level in Online Education | Kaggle | `Adaptivity Level == "Low"` |
 | 08 | Student Dropout Prediction Dataset | Kaggle | coluna de evasão detectada automaticamente |
-| 09 | Telco Customer Churn | OpenML 42178 | `Churn == "Yes"` |
-| 10 | Bank Customer Churn | OpenML 43390 | `Exited == 1` |
+| 09 | StudentDropoutDataset — Universitat Politècnica de València (ano de 2018) | Zenodo 17239943 | `abandono_hash == "A"` (evasão) |
+| 10 | Student Performance on an Entrance Examination (Assam, Índia) | UCI (ID 582) | `Performance == "Average"` (faixa mais baixa no exame) |
 
-As bases 09 e 10 são de churn de clientes, um problema análogo à evasão, e servem para
-avaliar os modelos fora do domínio educacional.
+As bases 09 e 10 substituíram duas bases de churn de clientes (Telco, OpenML 42178, e
+bancária, OpenML 43390), para o conjunto ficar só com dados educacionais. A base 10, como as
+bases 03, 04 e 06, tem como alvo o risco de baixo desempenho, não a evasão.
+
+A base 09 é baixada do Zenodo (`dataset_2018_hash.zip`, 11,9 MB, conferido pelo MD5) e
+guardada em `~/.cache/project_recpad/upv/`. Os dados brutos têm uma linha por disciplina
+cursada, e o `preproc` agrega tudo em uma linha por aluno (20.233 alunos, 7,1% de evasão).
+
+Cada módulo em `bases/` traz, logo no início, o link para a descrição oficial da base e
+um bloco "Dataset information / Dataset columns" com a origem, o tamanho, a citação e o
+significado de cada coluna e de cada código. Além disso, separa o download do tratamento:
+
+- `load()` baixa a base bruta e devolve `preproc(bruta)`;
+- `preproc(bruta)` concentra todas as transformações da base: cria o alvo binário
+  `target`, remove identificadores e colunas que vazariam a resposta (como `G1`/`G2`/`G3`)
+  e converte tipos. Não faz download, então pode ser aplicada a uma cópia local da base.
+  Na OULAD, recebe um dicionário com as quatro tabelas brutas (`TABLES`).
+
+```python
+from bases import b01_uci_dropout
+df = b01_uci_dropout.preproc(pd.read_csv("minha_copia.csv"))
+```
+
+O pré-processamento comum aos modelos (imputação, z-score, one-hot) não fica aqui: ele
+está em `models/preprocessing.py` e é ajustado dentro de cada partição.
 
 ## Modelos
 
@@ -193,6 +221,36 @@ Principais parâmetros (padrão): `n_clusters=10`, `population_size=30`,
 Após o `fit`, o modelo expõe `support_` (atributos selecionados), `best_params_`,
 `best_fitness_`, `history_` (fitness por geração), `tree_` e `kmeans_`.
 
+## Redução de dimensionalidade (PCA e informação mútua)
+
+Com `--feature-selection`, um passo de redução entra no pipeline entre o
+pré-processamento e o modelo. Ele é ajustado só no treino de cada fold, como o
+restante do pipeline, então não há vazamento.
+
+| Opção | O que faz |
+|---|---|
+| `none` | usa todas as colunas (padrão) |
+| `pca` | PCA com os componentes que explicam `--pca-variance` da variância (95%) |
+| `mi` | mantém as `--mi-percentile` % colunas (50%) com maior informação mútua com o alvo |
+| `mi+pca` | seleção por informação mútua e, depois, PCA sobre as colunas mantidas |
+
+```powershell
+python run_experiments.py --feature-selection mi+pca --n-jobs -1
+python stats_tests.py --results-dir "results_mi+pca"
+```
+
+As saídas vão para `results_<seleção>/` (ou `results_tuned_<seleção>/` com `--tuned`), e o
+`folds.csv` ganha a coluna `n_features_before_reduction`. A coluna `n_features_total`
+passa a mostrar quantas colunas chegaram ao modelo.
+
+- **A informação mútua escolhe colunas reais**, então o GA do EvolveDTree continua
+  selecionando atributos interpretáveis. Ela avalia uma coluna por vez, então não remove
+  colunas redundantes entre si.
+- **O PCA combina as colunas.** Ele concentra a informação redundante, mas o modelo passa a
+  receber componentes, e a seleção do GA deixa de corresponder a colunas da base.
+- No modo `--tuned`, a redução usa os valores fixos de `--pca-variance` e
+  `--mi-percentile`. Só os hiperparâmetros dos modelos entram na busca.
+
 ## Ajuste de hiperparâmetros
 
 Por padrão os modelos usam hiperparâmetros fixos. Com `--tuned`, eles são escolhidos
@@ -234,6 +292,31 @@ python knn_elbow.py
 Saídas em `results_tuned/elbow/`: `elbow_<base>.png`, `elbow_all.png` (todas as bases
 em uma grade) e `elbow_k.csv`. As figuras usam a base inteira e servem só para ilustrar
 o método. Na avaliação, o cotovelo é recalculado no treino de cada partição.
+
+## Importância das colunas
+
+[feature_importance.py](feature_importance.py) analisa quais colunas de cada base
+importam, combinando quatro visões:
+
+| Visão | O que mede |
+|---|---|
+| PCA | componentes para 90%/95% da variância e peso de cada coluna neles (redundância; não olha o alvo) |
+| Informação mútua | relação de cada coluna, sozinha, com o alvo |
+| Permutação (floresta aleatória) | queda de AUC-PR em 25% dos dados separados ao embaralhar a coluna |
+| Seleção pelo GA | fração dos folds em que o GA do EvolveDTree manteve a coluna (modelos de `results/models/`) |
+
+As colunas do one-hot do pipeline são somadas de volta à coluna original, e o ranking de
+consenso é a média dos ranks das três visões supervisionadas.
+
+```powershell
+python feature_importance.py
+python feature_importance.py --fresh 01   # base 01 refeita pelo preproc atual
+```
+
+Saídas em `results/importance/`: `<base>/importance.csv`, `<base>/pca_variance.png`,
+`<base>/top_features.png` e `summary.csv`. A análise usa a base inteira e serve para
+entender os dados. Para remover colunas nos experimentos, a seleção precisa acontecer
+dentro de cada partição (como faz o GA), senão a avaliação fica otimista.
 
 ## Teste de hipótese
 

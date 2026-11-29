@@ -1,21 +1,21 @@
-"""Teste de Friedman + pós-teste de Nemenyi sobre os resultados dos experimentos.
+"""Friedman test + Nemenyi post-hoc test on the results of the experiments.
 
-Pré-requisito: rodar `python run_experiments.py`, que gera
-results/matrix_<métrica>.csv (bases nas linhas, modelos nas colunas).
+Requirement: run `python run_experiments.py`, which writes
+results/matrix_<metric>.csv (datasets in the rows, models in the columns).
 
-Uso:
-    python stats_tests.py                         # todas as métricas, alpha = 0.05
+Usage:
+    python stats_tests.py                         # all metrics, alpha = 0.05
     python stats_tests.py --metrics f1 auc_pr
     python stats_tests.py --alpha 0.10
     python stats_tests.py --results-dir results --no-plot
 
-Saídas em results/stats/:
-    friedman_summary.csv        estatística, p-valor e CD de cada métrica
-    ranks_<métrica>.csv         rank de cada modelo em cada base (1 = melhor)
-    nemenyi_pvalues_<métrica>.csv  p-valores do Nemenyi entre pares de modelos
-    cd_<métrica>.png            diagrama de diferença crítica (Demšar, 2006)
+Outputs in results/stats/:
+    friedman_summary.csv        statistic, p-value and CD of each metric
+    ranks_<metric>.csv          rank of each model on each dataset (1 = best)
+    nemenyi_pvalues_<metric>.csv  Nemenyi p-values between pairs of models
+    cd_<metric>.png             critical difference diagram (Demšar, 2006)
 
-Referência: J. Demšar, "Statistical Comparisons of Classifiers over Multiple
+Reference: J. Demšar, "Statistical Comparisons of Classifiers over Multiple
 Data Sets", JMLR 7, 2006.
 """
 import argparse
@@ -36,14 +36,14 @@ def load_matrix(results_dir, metric):
     matrix = pd.read_csv(path, index_col="dataset")
     incomplete = matrix.index[matrix.isna().any(axis=1)]
     if len(incomplete):
-        print(f"[AVISO] {metric}: bases sem todos os modelos foram ignoradas: "
+        print(f"[WARNING] {metric}: datasets without all the models were skipped: "
               f"{list(incomplete)}")
         matrix = matrix.drop(index=incomplete)
     return matrix
 
 
 def friedman(matrix):
-    """Friedman (qui-quadrado) e correção de Iman-Davenport (F)."""
+    """Friedman (chi-square) and Iman-Davenport correction (F)."""
     n, k = matrix.shape
     chi2, p_chi2 = friedmanchisquare(*[matrix[c] for c in matrix.columns])
     ff = (n - 1) * chi2 / (n * (k - 1) - chi2) if n * (k - 1) != chi2 else np.inf
@@ -52,7 +52,7 @@ def friedman(matrix):
 
 
 def nemenyi(avg_ranks, n, alpha):
-    """Diferença crítica e matriz de p-valores do Nemenyi."""
+    """Critical difference and matrix of Nemenyi p-values."""
     k = len(avg_ranks)
     se = np.sqrt(k * (k + 1) / (6.0 * n))
     q_alpha = studentized_range.ppf(1 - alpha, k, np.inf) / np.sqrt(2)
@@ -66,7 +66,7 @@ def nemenyi(avg_ranks, n, alpha):
 
 
 def _cliques(avg_ranks, cd):
-    """Grupos maximais de modelos cuja diferença de rank é menor que a CD."""
+    """Maximal groups of models whose rank difference is smaller than the CD."""
     names, r = list(avg_ranks.index), avg_ranks.to_numpy()
     groups = []
     for i in range(len(r)):
@@ -91,7 +91,7 @@ def plot_cd(avg_ranks, cd, metric, path):
     fig, ax = plt.subplots(figsize=(8, 1.4 + 0.3 * half))
     ax.set_xlim(0.5, k + 0.5)
     ax.set_ylim(-(half * 0.6 + 0.4), 1.6)
-    ax.invert_xaxis()  # rank 1 (melhor) à direita, como em Demšar (2006)
+    ax.invert_xaxis()  # rank 1 (best) on the right, as in Demšar (2006)
     ax.axis("off")
 
     ax.hlines(0, 1, k, color="black", lw=1)
@@ -99,13 +99,13 @@ def plot_cd(avg_ranks, cd, metric, path):
         ax.vlines(t, 0, 0.12, color="black", lw=1)
         ax.text(t, 0.25, str(t), ha="center", va="bottom", fontsize=9)
 
-    # barra da CD
+    # CD bar
     ax.hlines(1.2, k, k - cd, color="black", lw=1.5)
     for x in (k, k - cd):
         ax.vlines(x, 1.1, 1.3, color="black", lw=1.5)
     ax.text(k - cd / 2, 1.35, f"CD = {cd:.2f}", ha="center", va="bottom", fontsize=9)
 
-    # modelos: melhores à direita, piores à esquerda
+    # models: best on the right, worst on the left
     for i, (name, rank) in enumerate(zip(names, r)):
         if i < half:
             y, x_txt, ha = -(i + 1) * 0.6, 0.6, "left"
@@ -115,12 +115,12 @@ def plot_cd(avg_ranks, cd, metric, path):
         ax.text(x_txt + (0.05 if ha == "right" else -0.05), y,
                 f"{name} ({rank:.2f})", ha=ha, va="center", fontsize=9)
 
-    # grupos sem diferença significativa
+    # groups without a significant difference
     for g, (_, _, ra, rb) in enumerate(_cliques(avg_ranks, cd)):
         y = -0.25 - 0.15 * g
         ax.hlines(y, ra - 0.03, rb + 0.03, color="black", lw=3)
 
-    ax.set_title(f"Diagrama de diferença crítica — {metric}", fontsize=10)
+    ax.set_title(f"Critical difference diagram — {metric}", fontsize=10)
     fig.tight_layout()
     fig.savefig(path, dpi=200)
     plt.close(fig)
@@ -141,15 +141,15 @@ def main():
     for metric in args.metrics:
         matrix = load_matrix(args.results_dir, metric)
         if matrix is None:
-            print(f"[AVISO] matrix_{metric}.csv não encontrado; rode run_experiments.py.")
+            print(f"[WARNING] matrix_{metric}.csv not found; run run_experiments.py.")
             continue
         n, k = matrix.shape
         if k < 3 or n < 2:
-            print(f"[AVISO] {metric}: são necessários >= 3 modelos e >= 2 bases "
-                  f"(há {k} modelos e {n} bases).")
+            print(f"[WARNING] {metric}: >= 3 models and >= 2 datasets are needed "
+                  f"(there are {k} models and {n} datasets).")
             continue
 
-        # maior valor da métrica = melhor = rank 1; empates recebem rank médio
+        # highest metric value = best = rank 1; ties get the average rank
         ranks = matrix.rank(axis=1, ascending=False, method="average")
         avg_ranks = ranks.mean().sort_values()
         chi2, p_chi2, ff, p_ff = friedman(matrix)
@@ -165,23 +165,23 @@ def main():
                         "alpha": args.alpha, "reject_H0": rejected, "cd": cd,
                         "best_model": avg_ranks.index[0]})
 
-        print(f"\n=== {metric} ({n} bases, {k} modelos)")
+        print(f"\n=== {metric} ({n} datasets, {k} models)")
         print(f"Friedman: chi2 = {chi2:.3f}, p = {p_chi2:.4g} | "
               f"Iman-Davenport: F = {ff:.3f}, p = {p_ff:.4g}")
-        print("Ranks médios: " + ", ".join(f"{m} {r:.2f}" for m, r in avg_ranks.items()))
+        print("Average ranks: " + ", ".join(f"{m} {r:.2f}" for m, r in avg_ranks.items()))
         if rejected:
-            print(f"H0 rejeitada (alpha = {args.alpha}). Nemenyi: CD = {cd:.3f}")
+            print(f"H0 rejected (alpha = {args.alpha}). Nemenyi: CD = {cd:.3f}")
             names = list(avg_ranks.index)
             for a in range(k):
                 for b in range(a + 1, k):
                     p = pvalues.iloc[a, b]
                     if p < args.alpha:
                         print(f"  {names[a]} > {names[b]}  "
-                              f"(dif. rank = {avg_ranks.iloc[b] - avg_ranks.iloc[a]:.2f}, "
+                              f"(rank diff. = {avg_ranks.iloc[b] - avg_ranks.iloc[a]:.2f}, "
                               f"p = {p:.4f})")
         else:
-            print(f"H0 não rejeitada (alpha = {args.alpha}): sem diferença "
-                  f"significativa entre os modelos; o Nemenyi não se aplica.")
+            print(f"H0 not rejected (alpha = {args.alpha}): no significant "
+                  f"difference between the models; Nemenyi does not apply.")
 
         if not args.no_plot:
             plot_cd(avg_ranks, cd, metric, os.path.join(out_dir, f"cd_{metric}.png"))
@@ -189,7 +189,7 @@ def main():
     if summary:
         pd.DataFrame(summary).to_csv(os.path.join(out_dir, "friedman_summary.csv"),
                                      index=False)
-        print(f"\nResultados salvos em {os.path.abspath(out_dir)}")
+        print(f"\nResults saved in {os.path.abspath(out_dir)}")
 
 
 if __name__ == "__main__":

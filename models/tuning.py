@@ -1,13 +1,13 @@
-"""Ajuste de hiperparâmetros feito só dentro do treino de cada partição externa.
+"""Hyperparameter tuning done only inside the training data of each outer fold.
 
-- ElbowKNN: escolhe o k do KNN pelo método do cotovelo, aplicado à curva de
-  erro (1 - acurácia) x k obtida por validação cruzada interna.
-- get_tuned_models: KNN pelo cotovelo e busca aleatória (RandomizedSearchCV)
-  para os demais modelos (inclusive a SVM), otimizando F1.
+- ElbowKNN: chooses the k of the KNN by the elbow method, applied to the
+  error (1 - accuracy) x k curve obtained by inner cross-validation.
+- get_tuned_models: KNN by the elbow and random search (RandomizedSearchCV)
+  for the other models (including the SVM), optimizing F1.
 
-Como todo o ajuste acontece no fit, a avaliação externa de run_experiments.py
-continua sem vazamento: os dados de teste de cada partição nunca são vistos
-durante a escolha dos hiperparâmetros (validação cruzada aninhada).
+Since all the tuning happens in fit, the outer evaluation of run_experiments.py
+stays leak-free: the test data of each fold is never seen while the
+hyperparameters are chosen (nested cross-validation).
 """
 import numpy as np
 from scipy.stats import loguniform
@@ -24,11 +24,11 @@ from .evolve_dtree import EvolveDTree
 
 
 def find_elbow(ks, errors):
-    """Método do cotovelo (Kneedle): ponto da curva mais distante da reta que
-    liga o primeiro ao último ponto.
+    """Elbow method (Kneedle): point of the curve farthest from the line that
+    joins the first and the last points.
 
-    Se a curva não cai (erro final >= erro inicial), não há cotovelo e o k de
-    menor erro é usado.
+    If the curve does not go down (final error >= initial error), there is no
+    elbow and the k with the lowest error is used.
     """
     ks, errors = np.asarray(ks, dtype=float), np.asarray(errors, dtype=float)
     if len(ks) < 3 or errors[-1] >= errors[0] or np.ptp(errors) == 0:
@@ -40,23 +40,23 @@ def find_elbow(ks, errors):
 
 
 class ElbowKNN(ClassifierMixin, BaseEstimator):
-    """KNN cujo k é escolhido pelo método do cotovelo.
+    """KNN whose k is chosen by the elbow method.
 
-    Parâmetros
+    Parameters
     ----------
     k_max : int
-        Maior k testado (só ímpares, de 1 até k_max).
+        Largest k tested (odd values only, from 1 to k_max).
     cv : int
-        Partições internas usadas para estimar o erro de cada k.
+        Inner folds used to estimate the error of each k.
     weights : {"uniform", "distance"}
     n_jobs : int
-    random_state : int ou None
+    random_state : int or None
 
-    Atributos após o fit
+    Attributes after fit
     --------------------
-    k_values_, errors_ : ndarray, curva de erro usada no cotovelo.
-    n_neighbors_ : int, k escolhido.
-    knn_ : KNeighborsClassifier final.
+    k_values_, errors_ : ndarray, error curve used by the elbow.
+    n_neighbors_ : int, chosen k.
+    knn_ : final KNeighborsClassifier.
     """
 
     def __init__(self, k_max=51, cv=5, weights="uniform", n_jobs=1, random_state=None):
@@ -72,7 +72,7 @@ class ElbowKNN(ClassifierMixin, BaseEstimator):
         min_class = np.unique(y, return_counts=True)[1].min()
         n_splits = max(2, min(self.cv, min_class))
         cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=self.random_state)
-        # k não pode passar do tamanho do treino interno
+        # k cannot exceed the size of the inner training data
         k_limit = min(self.k_max, int(len(y) * (n_splits - 1) / n_splits) - 1)
         self.k_values_ = np.arange(1, max(k_limit, 1) + 1, 2)
         self.errors_ = np.array([
@@ -109,19 +109,19 @@ def _search(estimator, space, n_iter, random_state, n_jobs, inner_folds=3):
 
 
 def get_tuned_models(random_state=42, n_jobs=1, n_iter=20, evolve_iter=6, quick=False):
-    """Versões ajustadas dos modelos de models.get_models (mesmos nomes).
+    """Tuned versions of the models of models.get_models (same names).
 
-    n_iter : combinações testadas na busca de LogReg, MLP e DNN.
-    evolve_iter : combinações testadas no EvolveDTree (cada uma roda um GA).
+    n_iter : combinations tested in the search of LogReg, MLP, SVM and DNN.
+    evolve_iter : combinations tested for EvolveDTree (each one runs a GA).
     """
     rs = random_state
     ga = dict(population_size=10, n_generations=5) if quick else {}
     if quick:
         n_iter, evolve_iter = 3, 2
     return {
-        # O GA já escolhe max_depth e min_samples_leaf; a busca ajusta os
-        # parâmetros do próprio híbrido. A busca é sequencial porque o GA
-        # já usa todos os núcleos.
+        # The GA already chooses max_depth and min_samples_leaf; the search tunes
+        # the parameters of the hybrid itself. The search is sequential because
+        # the GA already uses all the cores.
         "EvolveDTree": _search(
             EvolveDTree(random_state=rs, n_jobs=n_jobs, **ga),
             {"n_clusters": [5, 10, 15, 20],

@@ -2,6 +2,7 @@
 datasets_evasao/
 results/
 results_tuned/
+results_*/
 training*.log
 
 # Python

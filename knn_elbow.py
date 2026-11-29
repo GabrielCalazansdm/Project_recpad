@@ -1,21 +1,21 @@
-"""Curvas do método do cotovelo do KNN, uma por base (figura para a apresentação).
+"""Elbow method curves of the KNN, one per dataset (figure for the presentation).
 
-Para cada base, aplica o mesmo pré-processamento dos experimentos e calcula o
-erro (1 - acurácia) por validação cruzada para k = 1, 3, 5, ..., marcando o k
-escolhido pelo cotovelo.
+For each dataset, applies the same preprocessing as the experiments and computes
+the error (1 - accuracy) by cross-validation for k = 1, 3, 5, ..., marking the k
+chosen by the elbow.
 
-A figura usa a base inteira e serve só para ilustrar o método. Na avaliação
-(`run_experiments.py --tuned`), o cotovelo é recalculado dentro do treino de
-cada partição, e os k escolhidos ficam em results_tuned/folds.csv.
+The figure uses the whole dataset and only illustrates the method. In the
+evaluation (`run_experiments.py --tuned`), the elbow is recomputed inside the
+training data of each fold, and the chosen k are in results_tuned/folds.csv.
 
-Uso:
+Usage:
     python knn_elbow.py
     python knn_elbow.py --datasets 01 03 --k-max 81
 
-Saídas em results_tuned/elbow/:
-    elbow_<base>.png   curva de cada base
-    elbow_all.png      todas as bases em uma grade
-    elbow_k.csv        k escolhido por base
+Outputs in results_tuned/elbow/:
+    elbow_<dataset>.png   curve of each dataset
+    elbow_all.png         all datasets in a grid
+    elbow_k.csv           chosen k per dataset
 """
 import argparse
 import glob
@@ -40,15 +40,15 @@ def draw(ax, knn, title):
     ax.annotate(f"k = {k}", (k, err), xytext=(6, 8), textcoords="offset points",
                 color="#c0392b", fontsize=9)
     ax.set_title(title, fontsize=9)
-    ax.set_xlabel("k (vizinhos)", fontsize=8)
-    ax.set_ylabel("erro (1 − acurácia)", fontsize=8)
+    ax.set_xlabel("k (neighbors)", fontsize=8)
+    ax.set_ylabel("error (1 − accuracy)", fontsize=8)
     ax.tick_params(labelsize=7)
     ax.grid(alpha=0.3)
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--datasets", nargs="*", help="prefixos dos nomes das bases")
+    parser.add_argument("--datasets", nargs="*", help="prefixes of the dataset names")
     parser.add_argument("--k-max", type=int, default=51)
     parser.add_argument("--cv", type=int, default=5)
     parser.add_argument("--seed", type=int, default=42)
@@ -61,7 +61,7 @@ def main():
         files = [f for f in files
                  if any(os.path.basename(f).startswith(p) for p in args.datasets)]
     if not files:
-        raise SystemExit(f"Nenhuma base encontrada em {OUTPUT_DIR}/. Rode main.py antes.")
+        raise SystemExit(f"No dataset found in {OUTPUT_DIR}/. Run main.py first.")
     os.makedirs(args.out_dir, exist_ok=True)
 
     fitted, rows = [], []
@@ -79,7 +79,7 @@ def main():
         print(f"{name}: k = {knn.n_neighbors_}")
 
         fig, ax = plt.subplots(figsize=(5, 3.2))
-        draw(ax, knn, f"Método do cotovelo — {name}")
+        draw(ax, knn, f"Elbow method — {name}")
         fig.tight_layout()
         fig.savefig(os.path.join(args.out_dir, f"elbow_{name}.png"), dpi=200)
         plt.close(fig)
@@ -91,13 +91,13 @@ def main():
         draw(ax, knn, name)
     for ax in list(axes.flat)[len(fitted):]:
         ax.axis("off")
-    fig.suptitle("KNN — erro por k e cotovelo escolhido", fontsize=11)
+    fig.suptitle("KNN — error by k and chosen elbow", fontsize=11)
     fig.tight_layout()
     fig.savefig(os.path.join(args.out_dir, "elbow_all.png"), dpi=200)
     plt.close(fig)
 
     pd.DataFrame(rows).to_csv(os.path.join(args.out_dir, "elbow_k.csv"), index=False)
-    print(f"\nFiguras salvas em {os.path.abspath(args.out_dir)}")
+    print(f"\nFigures saved in {os.path.abspath(args.out_dir)}")
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
-"""Baixa e padroniza as 10 bases, salvando cada uma em datasets_evasao/.
+"""Downloads and standardizes the 10 datasets, saving each one in datasets_evasao/.
 
-Uso:
-    python main.py            # todas as bases
-    python main.py 1 3 10     # só as bases indicadas
+Usage:
+    python main.py            # all datasets
+    python main.py 1 3 10     # only the given datasets
 """
 import os
 import sys
@@ -18,8 +18,8 @@ def main(selected=None):
         try:
             save_clean_df(base.load(), base.NAME)
         except Exception as e:
-            print(f"[ERRO] Base {i:02d} ({base.NAME}): {e}")
-    print("\nConcluído! Verifique a pasta:", os.path.abspath(OUTPUT_DIR))
+            print(f"[ERROR] Dataset {i:02d} ({base.NAME}): {e}")
+    print("\nDone! Check the folder:", os.path.abspath(OUTPUT_DIR))
 
 
 if __name__ == "__main__":

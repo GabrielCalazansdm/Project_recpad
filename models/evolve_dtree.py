@@ -1,27 +1,26 @@
-"""EvolveDTree: árvore de decisão com seleção de atributos por algoritmo genético.
+"""EvolveDTree: decision tree with feature selection by a genetic algorithm.
 
-Baseado em Santos et al., "EvolveDTree: Analyzing Student Dropout in
-Universities", IWSSIP 2020. O modelo híbrido combina três componentes:
+Based on Santos et al., "EvolveDTree: Analyzing Student Dropout in
+Universities", IWSSIP 2020. The hybrid model combines three components:
 
-1. K-means (não supervisionado): agrupa os alunos em clusters. Os rótulos
-   cluster x classe são usados para estratificar as partições internas, de
-   modo que cada partição represente todos os perfis de aluno (a "cluster
-   stratified sampling" do artigo).
-2. Algoritmo genético (evolutivo): cada indivíduo é uma máscara binária de
-   atributos + dois genes de hiperparâmetros da árvore (max_depth e
-   min_samples_leaf). O fitness é o F1 médio de uma árvore treinada com esse
-   indivíduo nas partições internas, com uma pequena penalidade pelo número
-   de atributos.
-3. Árvore de decisão (supervisionado): o classificador final, treinado com
-   os atributos e hiperparâmetros do melhor indivíduo.
+1. K-means (unsupervised): groups the students into clusters. The
+   cluster x class labels are used to stratify the inner folds, so that each
+   fold represents every student profile (the "cluster stratified sampling"
+   of the paper).
+2. Genetic algorithm (evolutionary): each individual is a binary feature mask
+   + two genes with tree hyperparameters (max_depth and min_samples_leaf).
+   The fitness is the mean F1 of a tree trained with that individual on the
+   inner folds, with a small penalty for the number of features.
+3. Decision tree (supervised): the final classifier, trained with the
+   features and hyperparameters of the best individual.
 
-Diferenças em relação ao artigo (para uma comparação justa entre modelos):
-- O artigo usa 9 clusters para treino e 1 para teste. Aqui o K-means atua só
-  dentro do treino; a avaliação externa é feita pela mesma validação cruzada
-  usada por todos os modelos.
-- O artigo otimiza a acurácia; aqui o padrão é F1, mais adequado a bases
-  desbalanceadas (ajustável em `fitness_metric`).
-- O GA é implementado em NumPy, sem depender do DEAP.
+Differences from the paper (for a fair comparison between models):
+- The paper uses 9 clusters for training and 1 for testing. Here K-means only
+  works inside the training data; the outer evaluation uses the same
+  cross-validation as every other model.
+- The paper optimizes accuracy; here the default is F1, better suited to
+  imbalanced datasets (adjustable with `fitness_metric`).
+- The GA is implemented in NumPy, without depending on DEAP.
 """
 import numpy as np
 from joblib import Parallel, delayed
@@ -41,12 +40,12 @@ def _score(metric, y_true, y_pred, n_classes):
         return balanced_accuracy_score(y_true, y_pred)
     if metric == "accuracy":
         return accuracy_score(y_true, y_pred)
-    raise ValueError(f"fitness_metric desconhecida: {metric}")
+    raise ValueError(f"unknown fitness_metric: {metric}")
 
 
 def _evaluate_individual(X, y, mask, max_depth, min_samples_leaf, splits,
                          metric, n_classes, seed, class_weight=None):
-    """Fitness bruto (sem penalidade) de um indivíduo nas partições internas."""
+    """Raw fitness (without penalty) of an individual on the inner folds."""
     scores = []
     for tr, va in splits:
         tree = DecisionTreeClassifier(max_depth=max_depth,
@@ -59,51 +58,51 @@ def _evaluate_individual(X, y, mask, max_depth, min_samples_leaf, splits,
 
 
 class EvolveDTree(ClassifierMixin, BaseEstimator):
-    """Árvore de decisão evolutiva (K-means + algoritmo genético + árvore).
+    """Evolutionary decision tree (K-means + genetic algorithm + tree).
 
-    Parâmetros
+    Parameters
     ----------
     n_clusters : int
-        Número de clusters do K-means usados na estratificação interna.
+        Number of K-means clusters used in the inner stratification.
     population_size, n_generations : int
-        Tamanho da população e número máximo de gerações do GA.
+        Population size and maximum number of generations of the GA.
     crossover_rate : float
-        Probabilidade de cruzamento uniforme entre dois pais.
-    mutation_rate : float ou None
-        Probabilidade de inverter cada bit da máscara. None = 1 / n_atributos.
+        Probability of uniform crossover between two parents.
+    mutation_rate : float or None
+        Probability of flipping each bit of the mask. None = 1 / n_features.
     hyper_mutation_rate : float
-        Probabilidade de sortear um novo valor para cada gene de hiperparâmetro.
+        Probability of drawing a new value for each hyperparameter gene.
     tournament_size : int
-        Número de indivíduos em cada torneio de seleção.
+        Number of individuals in each selection tournament.
     elitism : int
-        Quantos melhores indivíduos passam intactos para a próxima geração.
+        How many of the best individuals pass unchanged to the next generation.
     inner_folds : int
-        Partições internas usadas para calcular o fitness.
+        Inner folds used to compute the fitness.
     fitness_metric : {"f1", "balanced_accuracy", "accuracy"}
     feature_penalty : float
-        Penalidade multiplicada pela fração de atributos selecionados.
+        Penalty multiplied by the fraction of selected features.
     max_depth_options, min_samples_leaf_options : tuple
-        Valores que os genes de hiperparâmetros podem assumir.
-    class_weight : None ou "balanced"
-        Peso das classes nas árvores (do GA e final). "balanced" dá mais peso
-        à classe minoritária, como em DecisionTreeClassifier.
+        Values the hyperparameter genes can take.
+    class_weight : None or "balanced"
+        Class weights in the trees (of the GA and the final one). "balanced"
+        gives more weight to the minority class, as in DecisionTreeClassifier.
     patience : int
-        Para o GA após esse número de gerações sem melhora.
+        Stops the GA after this number of generations without improvement.
     n_jobs : int
-        Processos para avaliar a população em paralelo (-1 = todos os núcleos).
-    random_state : int ou None
+        Processes used to evaluate the population in parallel (-1 = all cores).
+    random_state : int or None
     verbose : int
-        1 imprime o melhor fitness de cada geração.
+        1 prints the best fitness of each generation.
 
-    Atributos após o fit
+    Attributes after fit
     --------------------
-    support_ : ndarray de bool, máscara dos atributos selecionados.
+    support_ : bool ndarray, mask of the selected features.
     n_features_selected_ : int
-    best_params_ : dict com max_depth e min_samples_leaf escolhidos.
-    best_fitness_ : float, fitness (com penalidade) do melhor indivíduo.
-    history_ : list de dicts com melhor e média do fitness por geração.
-    tree_ : DecisionTreeClassifier final.
-    kmeans_ : KMeans usado na estratificação.
+    best_params_ : dict with the chosen max_depth and min_samples_leaf.
+    best_fitness_ : float, fitness (with penalty) of the best individual.
+    history_ : list of dicts with the best and mean fitness per generation.
+    tree_ : final DecisionTreeClassifier.
+    kmeans_ : KMeans used in the stratification.
     """
 
     def __init__(self, n_clusters=10, population_size=30, n_generations=25,
@@ -142,18 +141,18 @@ class EvolveDTree(ClassifierMixin, BaseEstimator):
         rng = np.random.default_rng(self.random_state)
         seed = None if self.random_state is None else int(self.random_state)
 
-        # 1) K-means -> estratos cluster x classe para as partições internas
+        # 1) K-means -> cluster x class strata for the inner folds
         k = max(1, min(self.n_clusters, len(X) // (2 * self.inner_folds)))
         self.kmeans_ = KMeans(n_clusters=k, n_init=10, random_state=seed).fit(X)
         strata = self.kmeans_.labels_ * n_classes + y_enc
         counts = np.bincount(strata)
-        # estratos pequenos demais caem num estrato só por classe
+        # strata that are too small fall into a single stratum per class
         strata = np.where(counts[strata] >= self.inner_folds, strata, -1 - y_enc)
         strata = np.unique(strata, return_inverse=True)[1]
         skf = StratifiedKFold(self.inner_folds, shuffle=True, random_state=seed)
         splits = list(skf.split(X, strata))
 
-        # 2) Algoritmo genético
+        # 2) Genetic algorithm
         n_depth = len(self.max_depth_options)
         n_leaf = len(self.min_samples_leaf_options)
         mut_rate = self.mutation_rate if self.mutation_rate is not None else 1.0 / n_feat
@@ -171,7 +170,7 @@ class EvolveDTree(ClassifierMixin, BaseEstimator):
 
         def evaluate(population):
             pending = [ind for ind in population if ind.tobytes() not in cache]
-            # remove duplicados dentro da geração
+            # removes duplicates within the generation
             unique = {ind.tobytes(): ind for ind in pending}
             if unique:
                 raw = Parallel(n_jobs=self.n_jobs)(
@@ -212,7 +211,7 @@ class EvolveDTree(ClassifierMixin, BaseEstimator):
             return repair(ind)
 
         pop_size = max(self.population_size, self.tournament_size, self.elitism + 1)
-        # população inicial inclui um indivíduo com todos os atributos
+        # the initial population includes an individual with every feature
         population = [random_individual(all_features=True)]
         population += [random_individual() for _ in range(pop_size - 1)]
         population = np.array(population)
@@ -228,9 +227,9 @@ class EvolveDTree(ClassifierMixin, BaseEstimator):
                                   "mean": float(fitness.mean()),
                                   "n_features_best": int(population[0][:n_feat].sum())})
             if self.verbose:
-                print(f"  [EvolveDTree] geração {gen:02d} | melhor={fitness[0]:.4f} "
-                      f"| média={fitness.mean():.4f} "
-                      f"| atributos={population[0][:n_feat].sum()}/{n_feat}")
+                print(f"  [EvolveDTree] generation {gen:02d} | best={fitness[0]:.4f} "
+                      f"| mean={fitness.mean():.4f} "
+                      f"| features={population[0][:n_feat].sum()}/{n_feat}")
 
             if fitness[0] > best_fit + 1e-9:
                 best_ind, best_fit, stale = population[0].copy(), float(fitness[0]), 0
@@ -248,7 +247,7 @@ class EvolveDTree(ClassifierMixin, BaseEstimator):
                 new_pop.append(mutate(crossover(p1, p2)))
             population = np.array(new_pop)
 
-        # 3) Árvore final com o melhor indivíduo
+        # 3) Final tree with the best individual
         mask, depth, leaf = decode(best_ind)
         self.support_ = mask
         self.n_features_selected_ = int(mask.sum())
@@ -260,12 +259,12 @@ class EvolveDTree(ClassifierMixin, BaseEstimator):
         self.tree_.fit(X[:, mask], y_enc)
         return self
 
-    # ------------------------------------------------------------- predição
+    # ------------------------------------------------------------- prediction
     def _transform(self, X):
         check_is_fitted(self, "tree_")
         X = check_array(X)
         if X.shape[1] != self.n_features_in_:
-            raise ValueError(f"Esperava {self.n_features_in_} atributos, recebeu {X.shape[1]}")
+            raise ValueError(f"Expected {self.n_features_in_} features, got {X.shape[1]}")
         return X[:, self.support_]
 
     def predict(self, X):
