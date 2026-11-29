@@ -1,0 +1,5 @@
+- Projeto até três integrantes.
+- Definição de bases de dados (10 bases)
+- Escolha de modelos para comparação: pelo menos um deles precisa ser Híbrido.
+- Utilização de testes de hipótese (Friedman-nemenyi ou Anova-Tuckey)
+- Não precisa fazer relatório, apenas uma apresentação do modelo (figura da arquitetura do sistema híbrido). Não use ferramentas de geração de imagem.

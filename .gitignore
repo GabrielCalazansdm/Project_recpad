@@ -1,0 +1,11 @@
+# Saídas geradas (recriadas por main.py, run_experiments.py e stats_tests.py)
+datasets_evasao/
+results/
+training.log
+
+# Python
+__pycache__/
+*.pyc
+
+# Configuração local do Claude Code
+.claude/settings.local.json
