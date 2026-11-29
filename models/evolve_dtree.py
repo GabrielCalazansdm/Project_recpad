@@ -45,12 +45,13 @@ def _score(metric, y_true, y_pred, n_classes):
 
 
 def _evaluate_individual(X, y, mask, max_depth, min_samples_leaf, splits,
-                         metric, n_classes, seed):
+                         metric, n_classes, seed, class_weight=None):
     """Fitness bruto (sem penalidade) de um indivíduo nas partições internas."""
     scores = []
     for tr, va in splits:
         tree = DecisionTreeClassifier(max_depth=max_depth,
                                       min_samples_leaf=min_samples_leaf,
+                                      class_weight=class_weight,
                                       random_state=seed)
         tree.fit(X[tr][:, mask], y[tr])
         scores.append(_score(metric, y[va], tree.predict(X[va][:, mask]), n_classes))
@@ -83,6 +84,9 @@ class EvolveDTree(ClassifierMixin, BaseEstimator):
         Penalidade multiplicada pela fração de atributos selecionados.
     max_depth_options, min_samples_leaf_options : tuple
         Valores que os genes de hiperparâmetros podem assumir.
+    class_weight : None ou "balanced"
+        Peso das classes nas árvores (do GA e final). "balanced" dá mais peso
+        à classe minoritária, como em DecisionTreeClassifier.
     patience : int
         Para o GA após esse número de gerações sem melhora.
     n_jobs : int
@@ -108,7 +112,7 @@ class EvolveDTree(ClassifierMixin, BaseEstimator):
                  feature_penalty=0.01,
                  max_depth_options=(3, 4, 5, 6, 8, 10, 12, None),
                  min_samples_leaf_options=(1, 2, 5, 10, 20, 50),
-                 patience=8, n_jobs=1, random_state=None, verbose=0):
+                 class_weight=None, patience=8, n_jobs=1, random_state=None, verbose=0):
         self.n_clusters = n_clusters
         self.population_size = population_size
         self.n_generations = n_generations
@@ -122,6 +126,7 @@ class EvolveDTree(ClassifierMixin, BaseEstimator):
         self.feature_penalty = feature_penalty
         self.max_depth_options = max_depth_options
         self.min_samples_leaf_options = min_samples_leaf_options
+        self.class_weight = class_weight
         self.patience = patience
         self.n_jobs = n_jobs
         self.random_state = random_state
@@ -172,7 +177,7 @@ class EvolveDTree(ClassifierMixin, BaseEstimator):
                 raw = Parallel(n_jobs=self.n_jobs)(
                     delayed(_evaluate_individual)(
                         X, y_enc, *decode(ind), splits,
-                        self.fitness_metric, n_classes, seed)
+                        self.fitness_metric, n_classes, seed, self.class_weight)
                     for ind in unique.values())
                 for key, ind, r in zip(unique.keys(), unique.values(), raw):
                     frac = ind[:n_feat].mean()
@@ -250,6 +255,7 @@ class EvolveDTree(ClassifierMixin, BaseEstimator):
         self.best_params_ = {"max_depth": depth, "min_samples_leaf": leaf}
         self.best_fitness_ = best_fit
         self.tree_ = DecisionTreeClassifier(max_depth=depth, min_samples_leaf=leaf,
+                                            class_weight=self.class_weight,
                                             random_state=seed)
         self.tree_.fit(X[:, mask], y_enc)
         return self

@@ -53,6 +53,14 @@ def compute_metrics(y_true, y_pred, y_score):
     }
 
 
+def scores(pipe, X):
+    """Pontuação da classe positiva para as AUCs: probabilidade quando o modelo
+    a fornece, senão decision_function (ex.: SVM sem probability=True)."""
+    if hasattr(pipe, "predict_proba"):
+        return pipe.predict_proba(X)[:, 1]
+    return pipe.decision_function(X)
+
+
 def load_done(path):
     if not os.path.exists(path):
         return set()
@@ -153,7 +161,7 @@ def main():
                 fit_time = time.perf_counter() - t0
                 save_model(pipe, results_dir, name, model_name, fold)
                 y_pred = pipe.predict(X.iloc[te])
-                y_score = pipe.predict_proba(X.iloc[te])[:, 1]
+                y_score = scores(pipe, X.iloc[te])
 
                 row = {"dataset": name, "model": model_name, "fold": fold,
                        **compute_metrics(y[te], y_pred, y_score),

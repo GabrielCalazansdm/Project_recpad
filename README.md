@@ -109,7 +109,10 @@ se o script for interrompido e rodado de novo.
   Para carregar o EvolveDTree, rode o código a partir da raiz do projeto, porque o
   pacote `models` precisa ser importável.
 
-Métricas: F1, AUC-PR, ROC-AUC, acurácia balanceada e acurácia.
+Métricas: F1, AUC-PR, ROC-AUC, acurácia balanceada e acurácia. As AUCs usam a
+probabilidade da classe positiva; na SVM, que é treinada sem `probability=True` para
+evitar a calibração interna (cara em bases grandes), usam a pontuação de
+`decision_function`. Por isso, a SVM salva em `results/models/` não tem `predict_proba`.
 
 ## Bases de dados
 
@@ -145,6 +148,7 @@ pré-processamento, ajustado só no treino de cada partição (sem vazamento):
 | DNN | camadas (256, 128, 64), Adam, L2 = 1e-3, batch 128, parada antecipada |
 | KNN | k = 5 |
 | LogReg | regressão logística |
+| SVM | kernel RBF, `C = 1`, `gamma = "scale"` |
 
 ### EvolveDTree
 
@@ -206,8 +210,9 @@ python stats_tests.py --results-dir results_tuned
 | KNN | **método do cotovelo** na curva erro (1 − acurácia) × k, com CV interna de 5 partições | k ímpar de 1 a 51 |
 | LogReg | busca aleatória, 20 combinações, F1, CV interna de 3 partições | `C` ∈ [1e-3, 1e2] (log), L1/L2, `class_weight` None/balanced |
 | MLP | idem | camada oculta 50/100/200, ReLU/tanh, `alpha` ∈ [1e-5, 1e-1], taxa de aprendizado ∈ [1e-4, 1e-2] |
+| SVM | idem | kernel RBF, `C` ∈ [1e-2, 1e2] (log), `gamma` ∈ [1e-4, 1] (log), `class_weight` None/balanced |
 | DNN | idem | 4 arquiteturas de 3 a 4 camadas, `alpha` ∈ [1e-5, 1e-2], taxa ∈ [1e-4, 3e-3], batch 64/128/256 |
-| EvolveDTree | busca aleatória, 6 combinações (cada uma roda um GA) | `n_clusters` 5/10/15/20, `feature_penalty` 0–0,05, `crossover_rate` 0,6/0,8/0,9 |
+| EvolveDTree | busca aleatória, 6 combinações (cada uma roda um GA) | `n_clusters` 5/10/15/20, `feature_penalty` 0–0,05, `crossover_rate` 0,6/0,8/0,9, `class_weight` None/balanced |
 
 O GA do EvolveDTree já escolhe `max_depth` e `min_samples_leaf` da árvore, então a
 busca ajusta os parâmetros do próprio híbrido. Os hiperparâmetros escolhidos em cada

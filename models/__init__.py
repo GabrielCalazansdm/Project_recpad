@@ -6,6 +6,7 @@ a comparação pelo teste de Friedman seja feita nas mesmas condições.
 from sklearn.linear_model import LogisticRegression
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.neural_network import MLPClassifier
+from sklearn.svm import SVC
 
 from .evolve_dtree import EvolveDTree
 from .preprocessing import build_preprocessor
@@ -26,6 +27,10 @@ def get_models(random_state: int = 42, n_jobs: int = 1, quick: bool = False) -> 
         "KNN": KNeighborsClassifier(n_neighbors=5),
 
         "LogReg": LogisticRegression(max_iter=2000),
+
+        # SVM com kernel RBF. Sem probability=True (evita a calibração interna,
+        # cara em bases grandes); as AUCs usam a pontuação de decision_function.
+        "SVM": SVC(kernel="rbf", C=1.0, gamma="scale", random_state=random_state),
 
         # DNN: rede profunda (3 camadas ocultas), regularização L2,
         # mini-batches e parada antecipada por validação
