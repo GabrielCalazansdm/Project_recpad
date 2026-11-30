@@ -1,7 +1,7 @@
 """Elbow method curves of the KNN, one per dataset (figure for the presentation).
 
 For each dataset, applies the same preprocessing as the experiments and computes
-the error (1 - accuracy) by cross-validation for k = 1, 3, 5, ..., marking the k
+the error (1 - balanced accuracy) by cross-validation for k = 1, 3, 5, ..., marking the k
 chosen by the elbow.
 
 The figure uses the whole dataset and only illustrates the method. In the
@@ -37,11 +37,11 @@ def draw(ax, knn, title):
     err = knn.errors_[list(knn.k_values_).index(k)]
     ax.axvline(k, color="#c0392b", ls="--", lw=1)
     ax.plot([k], [err], marker="o", ms=8, mfc="none", mec="#c0392b", mew=1.5)
-    ax.annotate(f"k = {k}", (k, err), xytext=(6, 8), textcoords="offset points",
+    ax.annotate(f"k = {k} ({knn.metric_})", (k, err), xytext=(6, 8), textcoords="offset points",
                 color="#c0392b", fontsize=9)
     ax.set_title(title, fontsize=9)
     ax.set_xlabel("k (neighbors)", fontsize=8)
-    ax.set_ylabel("error (1 − accuracy)", fontsize=8)
+    ax.set_ylabel("error (1 − balanced accuracy)", fontsize=8)
     ax.tick_params(labelsize=7)
     ax.grid(alpha=0.3)
 

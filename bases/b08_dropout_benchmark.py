@@ -1,8 +1,5 @@
 """8. Student Dropout Prediction Dataset (Kaggle).
 Description: https://www.kaggle.com/datasets/meharshanali/student-dropout-prediction-dataset
-
-The target column is detected automatically; the chosen name is printed so it can
-be checked. If it is wrong, set TARGET_COL by hand.
 """
 import kagglehub
 import pandas as pd

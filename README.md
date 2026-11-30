@@ -265,7 +265,7 @@ python stats_tests.py --results-dir results_tuned
 
 | Modelo | Como é ajustado | Espaço de busca |
 |---|---|---|
-| KNN | **método do cotovelo** na curva erro (1 − acurácia) × k, com CV interna de 5 partições | k ímpar de 1 a 51 |
+| KNN | **método do cotovelo** na curva erro (1 − acurácia balanceada) × k para cada distância, com CV interna de 5 partições; fica a distância com menor erro no cotovelo | k ímpar de 1 a 51; distância euclidiana, Manhattan, Chebyshev ou cosseno |
 | LogReg | busca aleatória, 20 combinações, F1, CV interna de 3 partições | `C` ∈ [1e-3, 1e2] (log), L1/L2, `class_weight` None/balanced |
 | MLP | idem | camada oculta 50/100/200, ReLU/tanh, `alpha` ∈ [1e-5, 1e-1], taxa de aprendizado ∈ [1e-4, 1e-2] |
 | SVM | idem | kernel RBF, `C` ∈ [1e-2, 1e2] (log), `gamma` ∈ [1e-4, 1] (log), `class_weight` None/balanced |
@@ -282,6 +282,17 @@ Para cada k, o erro é estimado por validação cruzada. O k escolhido é o pont
 mais distante da reta que liga o primeiro ao último ponto (Kneedle): a partir dali,
 aumentar k quase não reduz o erro. Se a curva não cai, ou seja, se o erro só aumenta
 com k, não há cotovelo e o método usa o k de menor erro.
+
+O erro é 1 − acurácia balanceada (a média do acerto em cada classe), para que os erros na
+classe de evasão, que é a minoritária, pesem tanto quanto os da outra classe. Com
+1 − acurácia, o cotovelo tendia a escolher k maiores, que favorecem a classe majoritária.
+O critério antigo continua disponível em `ElbowKNN(criterion="accuracy")`.
+
+A curva é calculada para quatro distâncias: euclidiana, Manhattan, Chebyshev e cosseno.
+Cada uma tem o seu cotovelo, e o KNN final usa a distância com o menor erro no próprio
+cotovelo. Para não repetir o cálculo para cada k, os vizinhos de cada partição interna são
+buscados uma vez, com o maior k, e os valores menores reaproveitam essa busca. O
+resultado é idêntico ao do `KNeighborsClassifier`.
 
 Para gerar as figuras das curvas para a apresentação:
 
